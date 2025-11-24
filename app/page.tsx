@@ -6,66 +6,46 @@ import { KafkaEvent, NetworkNode } from "@/lib/types";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { LatencyChart } from "@/components/ui/LatencyChart";
 
 export default function HomePage() {
   const [nodes, setNodes] = useState<NetworkNode[]>([]);
   const [events, setEvents] = useState<KafkaEvent[]>([]);
   const [activeAlerts, setActiveAlerts] = useState<KafkaEvent[]>([]);
 
-  useEffect(() => {
-    setNodes(kafkaSimulator.getCurrentNodes());
+useEffect(() => {
+  // Inicializar nodos con copia REAL del simulador
+  setNodes(kafkaSimulator.getCurrentNodes().map(n => ({ ...n, history: [...n.history] })));
 
-    kafkaSimulator.subscribe((event) => {
-      // historial permanente
-      setEvents((prev) => [event, ...prev].slice(0, 20));
+  kafkaSimulator.subscribe((event) => {
+    // guardar historial de eventos
+    setEvents((prev) => [event, ...prev].slice(0, 20));
 
-      // alerta visible 5 segundos
-      setActiveAlerts((prev) => [event, ...prev]);
+    // alertas 5 segundos
+    setActiveAlerts((prev) => [event, ...prev]);
+    setTimeout(() => {
+      setActiveAlerts((prev) =>
+        prev.filter((a) => a.timestamp !== event.timestamp)
+      );
+    }, 5000);
 
-      setTimeout(() => {
-        setActiveAlerts((prev) =>
-          prev.filter((a) => a.timestamp !== event.timestamp)
-        );
-      }, 5000);
+    // actualizar nodos
+    setNodes(() => {
+      // obtener snapshot fresco del simulador
+      const fresh = kafkaSimulator.getCurrentNodes().map(n => ({
+        ...n,
+        history: [...n.history]   // copiar historial para que Recharts pueda modificarlo
+      }));
 
-      // actualizar nodos
-      if (event.type === "LATENCY_UPDATE") {
-        setNodes((prev) =>
-          prev.map((n) =>
-            n.id === event.nodeId
-              ? { ...n, latency: event.data.latency }
-              : n
-          )
-        );
-      }
-
-      if (event.type === "CONNECTION_CHANGE") {
-        setNodes((prev) =>
-          prev.map((n) =>
-            n.id === event.nodeId
-              ? { ...n, connections: event.data.connections }
-              : n
-          )
-        );
-      }
-
-      if (event.type === "NODE_STATUS_CHANGE") {
-        setNodes((prev) =>
-          prev.map((n) =>
-            n.id === event.nodeId
-              ? { ...n, state: event.data.state }
-              : n
-          )
-        );
-      }
+      return fresh;
     });
-  }, []);
-
+  });
+}, []);
   return (
     <main className="p-8 space-y-14">
 
       {/* =============================== */}
-      {/* 1) Estado de la Red (PRIMERO) */}
+      {/* 1) Estado de la Red */}
       {/* =============================== */}
       <section>
         <h1 className="text-4xl font-bold tracking-tight mb-5">
@@ -92,9 +72,22 @@ export default function HomePage() {
                   </CardTitle>
                 </CardHeader>
 
-                <CardContent className="space-y-2">
+                <CardContent className="space-y-3">
                   <p><strong>Latencia:</strong> {node.latency} ms</p>
+
+                  <p>
+                    <strong>Tendencia:</strong>{" "}
+                    {node.trend === "up"
+                      ? "⬇ Empeorando"
+                      : node.trend === "down"
+                      ? "⬆ Mejorando"
+                      : "⦿ Estable"}
+                  </p>
+
                   <p><strong>Conexiones:</strong> {node.connections}</p>
+
+                  {/* GRAFICO */}
+                  <LatencyChart data={node.history} nodeName={node.name} />
                 </CardContent>
               </Card>
             );
@@ -103,7 +96,7 @@ export default function HomePage() {
       </section>
 
       {/* =============================== */}
-      {/* 2) Alertas activas (SEGUNDO) */}
+      {/* 2) Alertas activas */}
       {/* =============================== */}
       <section>
         <h2 className="text-3xl font-semibold mb-3">Alertas activas</h2>
@@ -117,6 +110,8 @@ export default function HomePage() {
             <Card key={i} className="border-red-400 bg-red-50">
               <CardContent className="p-3 text-red-700 font-medium">
                 <strong>{a.type}</strong> — Nodo {a.nodeId}
+                <br />
+                {a.data.message}
               </CardContent>
             </Card>
           ))}
@@ -124,7 +119,7 @@ export default function HomePage() {
       </section>
 
       {/* =============================== */}
-      {/* 3) Eventos recientes (ÚLTIMO) */}
+      {/* 3) Eventos */}
       {/* =============================== */}
       <section>
         <h2 className="text-3xl font-semibold mb-3">Eventos recientes</h2>

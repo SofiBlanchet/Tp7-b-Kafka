@@ -11,20 +11,63 @@ export class KafkaSimulator {
 
   private initializeNodes() {
     this.nodes = [
-      { id: "1", name: "Nodo 1", state: "online", latency: 50, connections: 100, timestamp: Date.now() },
-      { id: "2", name: "Nodo 2", state: "online", latency: 60, connections: 120, timestamp: Date.now() },
-      { id: "3", name: "Nodo 3", state: "online", latency: 70, connections: 90, timestamp: Date.now() },
-      { id: "4", name: "Nodo 4", state: "online", latency: 80, connections: 140, timestamp: Date.now() },
-      { id: "5", name: "Nodo 5", state: "online", latency: 40, connections: 110, timestamp: Date.now() },
+      {
+        id: "1",
+        name: "Nodo 1",
+        state: "online",
+        latency: 50,
+        connections: 100,
+        timestamp: Date.now(),
+        history: [],
+        trend: "stable",
+      },
+      {
+        id: "2",
+        name: "Nodo 2",
+        state: "online",
+        latency: 60,
+        connections: 120,
+        timestamp: Date.now(),
+        history: [],
+        trend: "stable",
+      },
+      {
+        id: "3",
+        name: "Nodo 3",
+        state: "online",
+        latency: 70,
+        connections: 90,
+        timestamp: Date.now(),
+        history: [],
+        trend: "stable",
+      },
+      {
+        id: "4",
+        name: "Nodo 4",
+        state: "online",
+        latency: 55,
+        connections: 130,
+        timestamp: Date.now(),
+        history: [],
+        trend: "stable",
+      },
+      {
+        id: "5",
+        name: "Nodo 5",
+        state: "online",
+        latency: 65,
+        connections: 110,
+        timestamp: Date.now(),
+        history: [],
+        trend: "stable",
+      }
     ];
   }
 
-  // Para que el frontend pueda leer el estado actual de los nodos
   getCurrentNodes() {
     return this.nodes;
   }
 
-  // Suscribir listeners (como si fueran consumidores de Kafka)
   subscribe(callback: EventCallback) {
     this.subscribers.push(callback);
   }
@@ -34,11 +77,10 @@ export class KafkaSimulator {
   }
 
   private startSimulation() {
-    // Cada 2 segundos generamos un "evento" random
     setInterval(() => {
       const node = this.randomNode();
       this.randomUpdate(node);
-    }, 2000);
+    }, 1000);
   }
 
   private randomNode(): NetworkNode {
@@ -58,24 +100,37 @@ export class KafkaSimulator {
   }
 
   private updateLatency(node: NetworkNode) {
-    node.latency = Math.floor(Math.random() * 400); // 0–399 ms
+    const oldLatency = node.latency;
+    node.latency = Math.floor(Math.random() * 400);
     node.timestamp = Date.now();
+
+    node.trend =
+      node.latency > oldLatency ? "up" :
+      node.latency < oldLatency ? "down" : "stable";
+
+    // ⛔️ FIX: nunca modificar el array original
+    node.history = [
+      ...node.history,
+      { timestamp: Date.now(), latency: node.latency }
+    ];
+    if (node.history.length > 20) {
+      node.history = node.history.slice(1);
+    }
 
     this.emitEvent({
       type: "LATENCY_UPDATE",
       nodeId: node.id,
       timestamp: Date.now(),
-      data: { latency: node.latency },
+      data: { latency: node.latency, trend: node.trend },
     });
 
-    // Si la latencia es muy alta, mandamos una alarma
     if (node.latency > 250) {
       this.emitAlarm(node, `Alta latencia: ${node.latency}ms`);
     }
   }
 
   private updateConnections(node: NetworkNode) {
-    node.connections = Math.floor(Math.random() * 200); // 0–199
+    node.connections = Math.floor(Math.random() * 200);
     node.timestamp = Date.now();
 
     this.emitEvent({
@@ -114,6 +169,4 @@ export class KafkaSimulator {
   }
 }
 
-// Instancia única para usar en el frontend
 export const kafkaSimulator = new KafkaSimulator();
-
